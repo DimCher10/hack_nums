@@ -956,3 +956,24 @@ td:last-child {
     .history-chart { gap: 5px; }
     .chart-value, .chart-label { font-size: 11px; }
 }
+
+/* Дополнительные кнопки укладываются и на узком экране. */
+.arena-footer {
+    flex-wrap: wrap;
+}
+.round-paused {
+    max-width: 420px;
+    padding: 30px 0;
+}
+.round-paused .subtitle {
+    margin-top: 16px;
+}
+.pause[aria-pressed="true"] {
+    color: var(--accent);
+}
+
+.pause-title {
+    font-size: 27px;
+    font-weight: 500;
+    margin: 0 0 10px;
+}

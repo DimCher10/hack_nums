@@ -3,6 +3,9 @@
 const startButton = document.querySelector('.start');
 const againButton = document.querySelector('.again');
 const stopButton = document.querySelector('.stop');
+const pauseButton = document.querySelector('.pause');
+const pausedBlock = document.querySelector('.round-paused');
+const retryButton = document.querySelector('.retry-mistakes');
 const answerForm = document.querySelector('.answer-form');
 const answerInput = document.querySelector('.answer-input');
 const answerButton = document.querySelector('.answer-btn');
@@ -54,6 +57,11 @@ let settings = {
 let rounds = [];
 let playing = false;
 let waiting = false;
+let paused = false;
+let pauseStarted = 0;
+let pausedTime = 0;
+let reviewMode = false;
+let reviewTasks = [];
 let timer = null;
 let nextTimer = null;
 let toastTimer = null;
@@ -239,9 +247,11 @@ function updateCounters() {
 }
 
 function nextTask() {
-    if (!playing) return;
+    if (!playing || paused) return;
     waiting = false;
-    task = makeTask(roundSettings);
+    pauseButton.disabled = false;
+    if (reviewMode) task = reviewTasks[total];
+    else task = makeTask(roundSettings);
     taskText.textContent = task.a + ' ' + task.op + ' ' + task.b + ' = ?';
     roundCounter.textContent = 'Вопрос ' + (total + 1) + ' / ' + roundSettings.target;
     answerInput.value = '';
@@ -254,39 +264,86 @@ function nextTask() {
 }
 
 function elapsedTime() {
-    return (Date.now() - startTime) / 1000;
+    let now = Date.now();
+    if (paused) now = pauseStarted;
+    return Math.max(0, (now - startTime - pausedTime) / 1000);
+}
+
+function togglePause() {
+    if (!playing || waiting) return;
+    if (!paused && elapsedTime() >= roundSettings.duration) {
+        finishRound('time');
+        return;
+    }
+    if (paused) {
+        pausedTime += Date.now() - pauseStarted;
+        paused = false;
+        pauseButton.textContent = 'Пауза';
+        pausedBlock.hidden = true;
+        liveBlock.hidden = false;
+        answerInput.disabled = false;
+        answerButton.disabled = false;
+        answerInput.focus();
+    } else {
+        pauseStarted = Date.now();
+        paused = true;
+        pauseButton.textContent = 'Продолжить';
+        liveBlock.hidden = true;
+        pausedBlock.hidden = false;
+        answerInput.disabled = true;
+        answerButton.disabled = true;
+    }
+    pauseButton.setAttribute('aria-pressed', paused);
 }
 
 function updateTimer() {
-    if (!playing) return;
+    if (!playing || paused) return;
     const left = Math.max(0, roundSettings.duration - elapsedTime());
     timerText.textContent = formatTime(left);
     timerBox.classList.toggle('urgent', left <= 10);
     if (left === 0) finishRound('time');
 }
 
-function startRound() {
-    if (playing || !readSettings()) return;
+function startRound(problems) {
+    if (playing) return;
+    const isReview = Array.isArray(problems) && problems.length > 0;
+    if (!isReview && !readSettings()) return;
+    reviewMode = isReview;
+    reviewTasks = [];
+    let source = settings;
+    if (reviewMode) {
+        reviewTasks = problems.slice();
+        source = roundSettings;
+    }
     roundSettings = {
-        level: settings.level,
-        min: settings.min,
-        max: settings.max,
-        ops: settings.ops.slice(),
-        target: settings.target,
-        duration: settings.duration
+        level: source.level,
+        min: source.min,
+        max: source.max,
+        ops: source.ops.slice(),
+        target: source.target,
+        duration: source.duration
     };
+    if (reviewMode) roundSettings.target = reviewTasks.length;
     total = 0;
     correct = 0;
     combo = 0;
     bestCombo = 0;
     mistakes = [];
     playing = true;
+    paused = false;
+    pausedTime = 0;
+    pauseStarted = 0;
     startTime = Date.now();
+    pausedBlock.hidden = true;
+    pauseButton.hidden = false;
+    pauseButton.disabled = false;
+    pauseButton.textContent = 'Пауза';
+    pauseButton.setAttribute('aria-pressed', 'false');
     idleBlock.hidden = true;
     resultBlock.hidden = true;
     liveBlock.hidden = false;
     stopButton.hidden = false;
-    roundLabel.textContent = 'ТРЕНИРОВКА';
+    roundLabel.textContent = reviewMode ? 'ПОВТОР ОШИБОК' : 'ТРЕНИРОВКА';
     progress.setAttribute('aria-valuemax', roundSettings.target);
     lockSettings(true);
     showView('training');
@@ -298,7 +355,7 @@ function startRound() {
 
 function checkAnswer(event) {
     event.preventDefault();
-    if (!playing || waiting) return;
+    if (!playing || waiting || paused) return;
     if (elapsedTime() >= roundSettings.duration) {
         finishRound('time');
         return;
@@ -312,6 +369,7 @@ function checkAnswer(event) {
     }
     // Блокируем повторный Enter, пока показываем ответ.
     waiting = true;
+    pauseButton.disabled = true;
     answerInput.disabled = true;
     answerButton.disabled = true;
     total++;
@@ -368,7 +426,18 @@ function finishRound(reason) {
     clearInterval(timer);
     clearTimeout(nextTimer);
     const elapsed = Math.min(roundSettings.duration, elapsedTime());
-    if (total > 0) {
+    paused = false;
+    pausedBlock.hidden = true;
+    pauseButton.hidden = true;
+    pauseButton.setAttribute('aria-pressed', 'false');
+    if (reviewMode) {
+        // Неотвеченные примеры тоже можно попробовать ещё раз.
+        for (let i = total; i < reviewTasks.length; i++) {
+            const problem = reviewTasks[i];
+            mistakes.push({ a: problem.a, b: problem.b, op: problem.op, answer: problem.answer, given: 'не отвечено' });
+        }
+    }
+    if (total > 0 && !reviewMode) {
         rounds.push({ date: Date.now(), settings: roundSettings, total: total, correct: correct, best: bestCombo, elapsed: elapsed, reason: reason });
         rounds = rounds.slice(-10);
         saveData();
@@ -382,7 +451,7 @@ function finishRound(reason) {
     resultBlock.hidden = false;
     roundLabel.textContent = 'РАУНД ЗАВЕРШЁН';
     roundCounter.textContent = total + ' / ' + roundSettings.target;
-    let title = 'Раунд пройден!';
+    let title = reviewMode ? 'Повтор завершён!' : 'Раунд пройден!';
     if (correct === total && total > 0) title = 'Чистая работа!';
     if (reason === 'time') title = 'Время вышло';
     if (reason === 'manual') title = 'Тренировка завершена';
@@ -393,6 +462,8 @@ function finishRound(reason) {
     if (total > 0) pace = (elapsed / total).toFixed(1);
     document.querySelector('.result-details').textContent = 'Точность ' + getAccuracy(correct, total) + '% · ' + elapsed.toFixed(1) + ' сек. · ' + pace + ' сек./ответ';
     caption.textContent = total > 0 ? 'Результат добавлен в историю' : 'Без ответов раунд не попадает в историю';
+    if (reviewMode) caption.textContent = 'Повтор ошибок не влияет на историю';
+    retryButton.hidden = mistakes.length === 0;
     showMistakes();
     renderHistory();
     againButton.focus();
@@ -580,6 +651,10 @@ settingsForm.addEventListener('submit', function (event) {
 });
 startButton.addEventListener('click', startRound);
 againButton.addEventListener('click', startRound);
+pauseButton.addEventListener('click', togglePause);
+retryButton.addEventListener('click', function () {
+    if (mistakes.length > 0) startRound(mistakes.slice());
+});
 answerForm.addEventListener('submit', checkAnswer);
 stopButton.addEventListener('click', function () {
     finishRound('manual');
