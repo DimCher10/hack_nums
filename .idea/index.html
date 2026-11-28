@@ -76,6 +76,10 @@
 <p class="feedback" role="status" aria-live="polite">
 </p>
 </div>
+<div class="round-paused" role="status" hidden>
+<h2 class="pause-title">Тренировка на паузе</h2>
+<p class="subtitle">Время остановлено. Нажми «Продолжить», когда будешь готов.</p>
+</div>
 <div class="round-result" hidden>
 <h2 class="result-title">
 </h2>
@@ -84,6 +88,7 @@
 </div>
 <div class="result-actions">
 <button class="primary again" type="button">Ещё раунд</button>
+<button class="secondary retry-mistakes" type="button" hidden>Повторить ошибки</button>
 <button class="secondary result-history" type="button">Статистика</button>
 </div>
 <details class="mistakes" hidden>
@@ -97,6 +102,7 @@
 <div class="arena-footer">
 <span class="arena-caption">Короткий раунд. Полная концентрация.</span>
 <span class="combo">Серия ×0</span>
+<button class="text-btn pause" type="button" aria-pressed="false" hidden>Пауза</button>
 <button class="text-btn stop" hidden type="button">Завершить</button>
 </div>
 </section>
@@ -245,6 +251,7 @@
 <li>Решай примеры и отправляй ответ клавишей Enter.</li>
 <li>За верный ответ серия растёт, за ошибку сбрасывается.</li>
 <li>Раунд завершится по числу примеров или по таймеру. Посмотри ошибки и сравни точность в истории.</li>
+<li>«Пауза» останавливает время и скрывает пример. В итогах можно повторить ошибки отдельной тренировкой.</li>
 </ol>
 <p>В истории остаются последние 10 раундов. При перезагрузке незавершённый раунд сбрасывается. Интернет и регистрация не нужны.</p>
 <button class="primary close-help" type="button">Всё понятно</button>
